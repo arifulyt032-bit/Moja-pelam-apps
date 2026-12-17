@@ -1,0 +1,217 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moja pelam</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+    body { background: #121212; color: #fff; padding-bottom: 40px; }
+    header {
+      background: #1f1f1f;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid #333;
+    }
+    header h1 { font-size: 20px; color: #ff4757; }
+    .admin-btn {
+      background: #2f3542;
+      color: #fff;
+      border: 1px solid #57606f;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+    #adminPanel {
+      display: none;
+      background: #1e272e;
+      padding: 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      border: 1px solid #3c6382;
+    }
+    #adminPanel h2 { font-size: 16px; margin-bottom: 12px; color: #7bed9f; }
+    input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      border-radius: 6px;
+      border: 1px solid #485460;
+      background: #2f3640;
+      color: #fff;
+    }
+    .upload-btn {
+      width: 100%;
+      padding: 12px;
+      background: #ff4757;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .upload-btn:disabled { background: #57606f; }
+    #status { margin-top: 10px; font-size: 13px; color: #eccc68; }
+    .video-card {
+      background: #1e1e1e;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      border: 1px solid #2f2f2f;
+    }
+    .video-card video { width: 100%; display: block; background: #000; max-height: 400px; }
+    .video-card .info { padding: 12px; }
+    .video-card .title { font-size: 15px; font-weight: bold; margin-bottom: 4px; }
+    .video-card .date { font-size: 12px; color: #a4b0be; }
+    .empty { text-align: center; color: #a4b0be; margin-top: 40px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Moja pelam</h1>
+    <button class="admin-btn" onclick="toggleAdmin()">Admin</button>
+  </header>
+
+  <div class="container">
+    <div id="adminPanel">
+      <h2>ভিডিও আপলোড (Admin)</h2>
+      <input type="text" id="videoTitle" placeholder="ভিডিওর টাইটেল লিখুন..." />
+      <input type="file" id="videoFile" accept="video/*" />
+      <button class="upload-btn" id="uploadBtn" onclick="uploadVideo()">আপলোড করুন</button>
+      <div id="status"></div>
+    </div>
+
+    <div id="videoFeed">
+      <p class="empty">ভিডিও লোড হচ্ছে...</p>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://qldhvtjeqfuarnxsxbvd.supabase.co';
+    const SUPABASE_ANON_KEY = 'Sb_publishable_99yw-YgRb3JH4lu6ANZ2XA_kTLFH8lD';
+    const ADMIN_PIN = '1234';
+
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function toggleAdmin() {
+      const panel = document.getElementById('adminPanel');
+      if (panel.style.display === 'block') {
+        panel.style.display = 'none';
+        return;
+      }
+      const pin = prompt('অ্যাডমিন পিন দিন:');
+      if (pin === ADMIN_PIN) {
+        panel.style.display = 'block';
+      } else if (pin !== null) {
+        alert('ভুল পিন!');
+      }
+    }
+
+    async function uploadVideo() {
+      const titleInput = document.getElementById('videoTitle');
+      const fileInput = document.getElementById('videoFile');
+      const status = document.getElementById('status');
+      const btn = document.getElementById('uploadBtn');
+
+      const title = titleInput.value.trim();
+      const file = fileInput.files[0];
+
+      if (!title || !file) {
+        alert('দয়া করে টাইটেল লিখুন এবং একটি ভিডিও সিলেক্ট করুন।');
+        return;
+      }
+
+      btn.disabled = true;
+      status.textContent = 'ভিডিও আপলোড হচ্ছে, একটু অপেক্ষা করুন...';
+
+      try {
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${Date.now()}.${fileExt}`;
+
+        const { error: uploadError } = await supabaseClient
+          .storage
+          .from('videos')
+          .upload(fileName, file);
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabaseClient
+          .storage
+          .from('videos')
+          .getPublicUrl(fileName);
+
+        const publicUrl = urlData.publicUrl;
+
+        const { error: dbError } = await supabaseClient
+          .from('videos')
+          .insert([{ title: title, video_url: publicUrl }]);
+
+        if (dbError) throw dbError;
+
+        status.textContent = 'সফলভাবে আপলোড হয়েছে!';
+        titleInput.value = '';
+        fileInput.value = '';
+        loadVideos();
+      } catch (err) {
+        console.error(err);
+        status.textContent = 'সমস্যা হয়েছে: ' + (err.message || err);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadVideos() {
+      const feed = document.getElementById('videoFeed');
+      const { data, error } = await supabaseClient
+        .from('videos')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        feed.innerHTML = `<p class="empty">ভিডিও লোড করতে সমস্যা হয়েছে: ${error.message}</p>`;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        feed.innerHTML = `<p class="empty">এখনো কোনো ভিডিও আপলোড করা হয়নি।</p>`;
+        return;
+      }
+
+      feed.innerHTML = data.map(video => {
+        const dateStr = video.created_at
+          ? new Date(video.created_at).toLocaleDateString('bn-BD')
+          : '';
+        return `
+          <div class="video-card">
+            <video src="${video.video_url}" controls preload="metadata"></video>
+            <div class="info">
+              <div class="title">${escapeHtml(video.title || 'Untitled')}</div>
+              <div class="date">${dateStr}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    loadVideos();
+  </script>
+</body>
+</html>
+
