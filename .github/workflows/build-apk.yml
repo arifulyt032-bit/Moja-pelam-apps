@@ -18,9 +18,6 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install dependencies
         run: |
           if [ -f package.json ]; then
@@ -29,6 +26,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          ls -la
           if [ -d android ]; then
             cd android
           fi
@@ -36,7 +34,8 @@ jobs:
             chmod +x ./gradlew
             ./gradlew assembleDebug
           else
-            gradle assembleDebug
+            echo "gradlew not found in root or android folder"
+            exit 1
           fi
 
       - name: Upload APK
